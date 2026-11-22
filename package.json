@@ -25,7 +25,7 @@
 	"homepage": "https://github.com/zen-fs/website#readme",
 	"devDependencies": {
 		"@astrojs/check": "^0.9.10",
-		"@astrojs/starlight": "^0.42.0",
+		"@astrojs/starlight": "^0.43.0",
 		"@zenfs/core": "^2.0.0",
 		"@zenfs/devel": "^1.2.0",
 		"@zenfs/dom": "^1.0.6",
