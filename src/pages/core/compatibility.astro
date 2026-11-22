@@ -48,6 +48,7 @@ const complete = latest.prs.covered == latest.prs.total && latest.apis.covered =
 		requests in <a href={releaseLink(latest.version)}>Node.js v{latest.version}</a>.
 		{lastComplete && (
 			<>
+				{' '}
 				The newest release with everything covered is <a href={releaseLink(lastComplete.version)}>Node.js v{lastComplete.version}</a>.
 			</>
 		)}
