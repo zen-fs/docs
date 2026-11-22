@@ -93,7 +93,7 @@ const complete = latest.prs.covered == latest.prs.total && latest.apis.covered =
 	<ul>
 		<li>{compat.prs.resolved} have been implemented in ZenFS</li>
 		<li>{compat.prs.auto} add APIs that ZenFS already has</li>
-		<li>{compat.prs.ignored} don't apply to ZenFS</li>
+		<li>{compat.prs.ignored} don't apply to ZenFS (e.g. native/implementation code, Windows behavior)</li>
 		{compat.prs.pending > 0 && <li>{compat.prs.pending} are pending</li>}
 	</ul>
 	{compat.pending.length > 0 && (
