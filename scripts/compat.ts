@@ -1,5 +1,5 @@
-import type { Coverage, MarkEntry, Status } from '@zenfs/devel/node_compat';
-import { Analysis, NodeRepository, zenfs } from '@zenfs/devel/node_compat';
+import type { Coverage, IgnoreReason, Status } from '@zenfs/devel/node_compat';
+import { Analysis, NodeRepository, readMarks, zenfs } from '@zenfs/devel/node_compat';
 import { savedRepo } from '@zenfs/devel/node_compat/config';
 import * as io from 'ioium/node';
 import { existsSync, readFileSync } from 'node:fs';
@@ -24,6 +24,8 @@ export interface Compat {
 	implemented: number;
 	/** Status counts for the PRs in the latest release */
 	prs: Record<Status, number>;
+	/** Why PRs in the latest release don't apply, as counts by reason */
+	ignored: Partial<Record<IgnoreReason, number>>;
 	pending: { number: number; title: string }[];
 	missing: string[];
 	/** APIs that are deliberately not implemented */
@@ -79,7 +81,7 @@ export async function writeCompat(staged: Staged): Promise<Compat> {
 
 	const marksPath = join(sourcesDir, 'core/node-compat.json');
 	if (!existsSync(marksPath)) io.exit(`No compatibility marks found at ${marksPath}`);
-	const marks = new Map(Object.entries(JSON.parse(readFileSync(marksPath, 'utf-8')) as Record<string, MarkEntry>));
+	const marks = readMarks(marksPath);
 
 	const node = io.track('node: reading history', () => new NodeRepository({ repo }));
 	const analysis = new Analysis(node, marks);
@@ -96,7 +98,11 @@ export async function writeCompat(staged: Staged): Promise<Compat> {
 	const lastComplete = latest.complete ? undefined : analysis.lastComplete(latest.release.version);
 
 	const prs: Compat['prs'] = { pending: 0, resolved: 0, ignored: 0, auto: 0 };
-	for (const { status } of latest.prs) prs[status]++;
+	const ignored: Compat['ignored'] = {};
+	for (const { status, mark } of latest.prs) {
+		prs[status]++;
+		if (mark?.status == 'ignored') ignored[mark.reason] = (ignored[mark.reason] ?? 0) + 1;
+	}
 
 	const compat: Compat = {
 		zenfs: zenfs.version,
@@ -104,6 +110,7 @@ export async function writeCompat(staged: Staged): Promise<Compat> {
 		lastComplete: lastComplete && summarize(lastComplete),
 		implemented: latest.apis.filter(({ present }) => present).length,
 		prs,
+		ignored,
 		pending: latest.pending.map(({ pr }) => ({ number: pr.number, title: pr.title })).sort((left, right) => left.number - right.number),
 		missing: latest.missing.map(({ api }) => api.id),
 		unsupported: latest.apis.filter(({ present, mark }) => !present && mark).map(({ api, mark }) => ({ id: api.id, note: mark!.note })),

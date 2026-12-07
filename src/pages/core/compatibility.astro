@@ -5,6 +5,7 @@
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import data from '../../../.sources/compat.json';
+import type { IgnoreReason } from '@zenfs/devel/node_compat';
 import type { Compat, ReleaseCompat } from '../../../scripts/compat.ts';
 
 const compat = data as Compat;
@@ -13,6 +14,21 @@ const { latest, lastComplete } = compat;
 const coverage = ({ covered, total }: ReleaseCompat['prs']) => `${covered}/${total} (${Math.floor((covered / total) * 100)}%)`;
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 const releaseLink = (version: string) => `https://nodejs.org/en/blog/release/v${version}`;
+const reasons = {
+	native: 'Changes to native code',
+	internal: 'Node.js internals not exposed by the API',
+	performance: 'Performance of the Node.js implementation',
+	platform: 'Platform-specific behavior, such as for Windows',
+	'permission-model': "Node.js's permission model",
+	documentation: 'Documentation only',
+	tests: 'Tests only',
+	deprecation: 'Deprecation warnings, which ZenFS does not emit',
+	revert: 'Reverted, or reverting another pull request',
+	other: 'Other',
+} satisfies Record<IgnoreReason, string>;
+
+const ignored = (Object.entries(compat.ignored) as [IgnoreReason, number][]).sort(([, left], [, right]) => right - left);
+
 const complete = latest.prs.covered == latest.prs.total && latest.apis.covered == latest.apis.total;
 ---
 
@@ -93,7 +109,18 @@ const complete = latest.prs.covered == latest.prs.total && latest.apis.covered =
 	<ul>
 		<li>{compat.prs.resolved} have been implemented in ZenFS</li>
 		<li>{compat.prs.auto} add APIs that ZenFS already has</li>
-		<li>{compat.prs.ignored} don't apply to ZenFS (e.g. native/implementation code, Windows behavior)</li>
+		<li>
+			{compat.prs.ignored} don't apply to ZenFS
+			{ignored.length > 0 && (
+				<ul>
+					{ignored.map(([reason, count]) => (
+						<li>
+							{reasons[reason]}: {count}
+						</li>
+					))}
+				</ul>
+			)}
+		</li>
 		{compat.prs.pending > 0 && <li>{compat.prs.pending} are pending</li>}
 	</ul>
 	{compat.pending.length > 0 && (
