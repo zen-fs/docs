@@ -2,7 +2,9 @@
 import data from '../../.sources/compat.json';
 import type { Compat } from '../../scripts/compat.ts';
 
-const { zenfs, implemented, latest, lastComplete } = data as Compat;
+const { zenfs, latest, alpha, lastComplete } = data as Compat;
+const { implemented } = latest;
+const alphaPercent = alpha && Math.floor((alpha.prs.covered / alpha.prs.total) * 100);
 ---
 
 <span>
@@ -14,5 +16,11 @@ const { zenfs, implemented, latest, lastComplete } = data as Compat;
 		</>
 	) : (
 		'.'
+	)}
+	{alpha && (
+		<>
+			{' '}
+			It covers <a href="/core/compatibility/#alpha">{alphaPercent}%</a> of the changes in the Alpha release, Node.js v{alpha.version}.
+		</>
 	)}
 </span>

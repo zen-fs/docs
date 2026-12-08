@@ -1,0 +1,95 @@
+---
+import type { IgnoreReason } from '@zenfs/devel/node_compat';
+import type { ReleaseReport } from '../../scripts/compat.ts';
+
+interface Props {
+	report: ReleaseReport;
+	/** Heading tag for the APIs and pull requests sections */
+	heading: 'h2' | 'h3';
+	/** Prefix for the section IDs */
+	prefix?: string;
+}
+
+const { report, heading: Heading, prefix = '' } = Astro.props;
+
+const reasons = {
+	native: 'Changes to native code',
+	internal: 'Node.js internals not exposed by the API',
+	performance: 'Performance of the Node.js implementation',
+	platform: 'Platform-specific behavior, such as for Windows',
+	'permission-model': "Node.js's permission model",
+	documentation: 'Documentation only',
+	tests: 'Tests only',
+	deprecation: 'Deprecation warnings, which ZenFS does not emit',
+	revert: 'Reverted, or reverting another pull request',
+	other: 'Other',
+} satisfies Record<IgnoreReason, string>;
+
+const ignored = (Object.entries(report.ignored) as [IgnoreReason, number][]).sort(([, left], [, right]) => right - left);
+---
+
+<Heading id={`${prefix}apis`}>APIs</Heading>
+<p>
+	ZenFS implements {report.implemented} of the {report.apis.total} APIs documented for Node.js v{report.version}.
+</p>
+{report.missing.length > 0 ? (
+	<>
+		<p>Missing:</p>
+		<ul>
+			{report.missing.map(id => (
+				<li>
+					<code>{id}</code>
+				</li>
+			))}
+		</ul>
+	</>
+) : (
+	<p>Missing ones will show up here in the future.</p>
+)}
+{report.unsupported.length > 0 && (
+	<>
+		<p>Not implemented since they don't apply to ZenFS:</p>
+		<ul>
+			{report.unsupported.map(({ id, note }) => (
+				<li>
+					<code>{id}</code>
+					{note && `: ${note}`}
+				</li>
+			))}
+		</ul>
+	</>
+)}
+
+<Heading id={`${prefix}pull-requests`}>Pull requests</Heading>
+<p>
+	Node.js v{report.version} includes {report.prs.total} pull requests that change <code>fs</code>. Of those:
+</p>
+<ul>
+	<li>{report.statuses.resolved} have been implemented in ZenFS</li>
+	<li>{report.statuses.auto} add APIs that ZenFS already has</li>
+	<li>
+		{report.statuses.ignored} don't apply to ZenFS
+		{ignored.length > 0 && (
+			<ul>
+				{ignored.map(([reason, count]) => (
+					<li>
+						{reasons[reason]}: {count}
+					</li>
+				))}
+			</ul>
+		)}
+	</li>
+	{report.statuses.pending > 0 && <li>{report.statuses.pending} are pending</li>}
+</ul>
+{report.pending.length > 0 && (
+	<>
+		<p>Pending:</p>
+		<ul>
+			{report.pending.map(({ number, title }) => (
+				<li>
+					<a href={`https://github.com/nodejs/node/pull/${number}`}>#{number}</a> {title}
+				</li>
+			))}
+		</ul>
+	</>
+)}

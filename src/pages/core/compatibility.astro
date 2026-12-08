@@ -5,31 +5,22 @@
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import data from '../../../.sources/compat.json';
-import type { IgnoreReason } from '@zenfs/devel/node_compat';
+import ReleaseDetails from '../../components/ReleaseDetails.astro';
 import type { Compat, ReleaseCompat } from '../../../scripts/compat.ts';
 
 const compat = data as Compat;
-const { latest, lastComplete } = compat;
+const { latest, alpha, lastComplete } = compat;
 
 const coverage = ({ covered, total }: ReleaseCompat['prs']) => `${covered}/${total} (${Math.floor((covered / total) * 100)}%)`;
-const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 const releaseLink = (version: string) => `https://nodejs.org/en/blog/release/v${version}`;
-const reasons = {
-	native: 'Changes to native code',
-	internal: 'Node.js internals not exposed by the API',
-	performance: 'Performance of the Node.js implementation',
-	platform: 'Platform-specific behavior, such as for Windows',
-	'permission-model': "Node.js's permission model",
-	documentation: 'Documentation only',
-	tests: 'Tests only',
-	deprecation: 'Deprecation warnings, which ZenFS does not emit',
-	revert: 'Reverted, or reverting another pull request',
-	other: 'Other',
-} satisfies Record<IgnoreReason, string>;
 
-const ignored = (Object.entries(compat.ignored) as [IgnoreReason, number][]).sort(([, left], [, right]) => right - left);
-
-const complete = latest.prs.covered == latest.prs.total && latest.apis.covered == latest.apis.total;
+const headings = [
+	{ depth: 2, slug: 'apis', text: 'APIs' },
+	{ depth: 2, slug: 'pull-requests', text: 'Pull requests' },
+];
+if (alpha) {
+	headings.push({ depth: 2, slug: 'alpha', text: 'Alpha' }, { depth: 3, slug: 'alpha-apis', text: 'APIs' }, { depth: 3, slug: 'alpha-pull-requests', text: 'Pull requests' });
+}
 ---
 
 <StarlightPage
@@ -38,10 +29,7 @@ const complete = latest.prs.covered == latest.prs.total && latest.apis.covered =
 		description: 'How much of the Node.js `fs` API ZenFS supports.',
 		editUrl: 'https://github.com/zen-fs/docs/edit/main/src/pages/core/compatibility.astro',
 	}}
-	headings={[
-		{ depth: 2, slug: 'apis', text: 'APIs' },
-		{ depth: 2, slug: 'pull-requests', text: 'Pull requests' },
-	]}
+	headings={headings}
 >
 	<p>
 		ZenFS tracks{' '}
@@ -68,71 +56,25 @@ const complete = latest.prs.covered == latest.prs.total && latest.apis.covered =
 				The newest release with everything covered is <a href={releaseLink(lastComplete.version)}>Node.js v{lastComplete.version}</a>.
 			</>
 		)}
+		{alpha && (
+			<>
+				{' '}
+				For the <a href="#alpha">Alpha</a> release <a href={releaseLink(alpha.version)}>Node.js v{alpha.version}</a>, it covers {coverage(alpha.apis)} of the API and{' '}
+				{coverage(alpha.prs)} of the pull requests.
+			</>
+		)}
 	</p>
 
-	<h2 id="apis">APIs</h2>
-	<p>
-		ZenFS implements {compat.implemented} of the {latest.apis.total} APIs documented for Node.js v{latest.version}.
-	</p>
-	{compat.missing.length > 0 ? (
-		<>
-			<p>Missing:</p>
-			<ul>
-				{compat.missing.map(id => (
-					<li>
-						<code>{id}</code>
-					</li>
-				))}
-			</ul>
-		</>
-	) : (
-		<p>Missing ones will show up here in the future.</p>
-	)}
-	{compat.unsupported.length > 0 && (
-		<>
-			<p>Not implemented since they don't apply to ZenFS:</p>
-			<ul>
-				{compat.unsupported.map(({ id, note }) => (
-					<li>
-						<code>{id}</code>
-						{note && `: ${note}`}
-					</li>
-				))}
-			</ul>
-		</>
-	)}
+	<ReleaseDetails report={latest} heading="h2" />
 
-	<h2 id="pull-requests">Pull requests</h2>
-	<p>
-		Node.js v{latest.version} includes {latest.prs.total} pull requests that change <code>fs</code>. Of those:
-	</p>
-	<ul>
-		<li>{compat.prs.resolved} have been implemented in ZenFS</li>
-		<li>{compat.prs.auto} add APIs that ZenFS already has</li>
-		<li>
-			{compat.prs.ignored} don't apply to ZenFS
-			{ignored.length > 0 && (
-				<ul>
-					{ignored.map(([reason, count]) => (
-						<li>
-							{reasons[reason]}: {count}
-						</li>
-					))}
-				</ul>
-			)}
-		</li>
-		{compat.prs.pending > 0 && <li>{compat.prs.pending} are pending</li>}
-	</ul>
-	{compat.pending.length > 0 && (
+	{alpha && (
 		<>
-			<p>Pending:</p>
-			<ul>
-				{compat.pending.map(({ number, title }) => (
-					<li>
-						<a href={`https://github.com/nodejs/node/pull/${number}`}>#{number}</a> {title}
-					</li>
-				))}
-			</ul>
+			<h2 id="alpha">Alpha</h2>
+			<p>
+				<a href="https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule">Alpha releases</a> preview the next major version of Node.js, and may
+				include breaking changes. This covers Node.js v{alpha.version}.
+			</p>
+			<ReleaseDetails report={alpha} heading="h3" prefix="alpha-" />
 		</>
 	)}
 </StarlightPage>

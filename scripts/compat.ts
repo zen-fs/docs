@@ -14,22 +14,28 @@ export interface ReleaseCompat {
 	apis: { covered: number; total: number };
 }
 
-export interface Compat {
-	/** The version of `@zenfs/core` that was checked */
-	zenfs: string;
-	latest: ReleaseCompat;
-	/** The newest fully covered release, when the latest one is not */
-	lastComplete?: ReleaseCompat;
-	/** APIs in the latest release that ZenFS has */
+export interface ReleaseReport extends ReleaseCompat {
+	/** APIs in the release that ZenFS has */
 	implemented: number;
-	/** Status counts for the PRs in the latest release */
-	prs: Record<Status, number>;
-	/** Why PRs in the latest release don't apply, as counts by reason */
+	/** Status counts for the PRs in the release */
+	statuses: Record<Status, number>;
+	/** Why PRs in the release don't apply, as counts by reason */
 	ignored: Partial<Record<IgnoreReason, number>>;
 	pending: { number: number; title: string }[];
 	missing: string[];
 	/** APIs that are deliberately not implemented */
 	unsupported: { id: string; note?: string }[];
+}
+
+export interface Compat {
+	/** The version of `@zenfs/core` that was checked */
+	zenfs: string;
+	/** The newest release that is not a prerelease */
+	latest: ReleaseReport;
+	/** The newest Alpha release, when it is newer than `latest` */
+	alpha?: ReleaseReport;
+	/** The newest fully covered release, when `latest` is not */
+	lastComplete?: ReleaseCompat;
 }
 
 export const compatPath = join(sourcesDir, 'compat.json');
@@ -75,6 +81,34 @@ function matchInstalled(staged: Staged): void {
 	io.trackCommand(`core: installing v${version} to check compatibility`, 'npm', 'install', '--no-save', '--no-audit', '--no-fund', `@zenfs/core@${version}`);
 }
 
+function summarize(coverage: Coverage): ReleaseCompat {
+	return {
+		version: coverage.release.version,
+		date: coverage.release.date,
+		prs: { covered: coverage.prs.length - coverage.pending.length, total: coverage.prs.length },
+		apis: { covered: coverage.apis.length - coverage.missing.length, total: coverage.apis.length },
+	};
+}
+
+function report(coverage: Coverage): ReleaseReport {
+	const statuses: ReleaseReport['statuses'] = { pending: 0, resolved: 0, ignored: 0, auto: 0 };
+	const ignored: ReleaseReport['ignored'] = {};
+	for (const { status, mark } of coverage.prs) {
+		statuses[status]++;
+		if (mark?.status == 'ignored') ignored[mark.reason] = (ignored[mark.reason] ?? 0) + 1;
+	}
+
+	return {
+		...summarize(coverage),
+		implemented: coverage.apis.filter(({ present }) => present).length,
+		statuses,
+		ignored,
+		pending: coverage.pending.map(({ pr }) => ({ number: pr.number, title: pr.title })).sort((left, right) => left.number - right.number),
+		missing: coverage.missing.map(({ api }) => api.id),
+		unsupported: coverage.apis.filter(({ present, mark }) => !present && mark).map(({ api, mark }) => ({ id: api.id, note: mark!.note })),
+	};
+}
+
 export async function writeCompat(staged: Staged): Promise<Compat> {
 	const repo = nodeRepository();
 	matchInstalled(staged);
@@ -87,33 +121,14 @@ export async function writeCompat(staged: Staged): Promise<Compat> {
 	const analysis = new Analysis(node, marks);
 	if (!node.latest) io.exit('No Node.js releases found');
 	const latest = analysis.coverage(node.latest.version)!;
-
-	const summarize = (coverage: Coverage): ReleaseCompat => ({
-		version: coverage.release.version,
-		date: coverage.release.date,
-		prs: { covered: coverage.prs.length - coverage.pending.length, total: coverage.prs.length },
-		apis: { covered: coverage.apis.length - coverage.missing.length, total: coverage.apis.length },
-	});
-
+	const alpha = node.alpha && analysis.coverage(node.alpha.version);
 	const lastComplete = latest.complete ? undefined : analysis.lastComplete(latest.release.version);
-
-	const prs: Compat['prs'] = { pending: 0, resolved: 0, ignored: 0, auto: 0 };
-	const ignored: Compat['ignored'] = {};
-	for (const { status, mark } of latest.prs) {
-		prs[status]++;
-		if (mark?.status == 'ignored') ignored[mark.reason] = (ignored[mark.reason] ?? 0) + 1;
-	}
 
 	const compat: Compat = {
 		zenfs: zenfs.version,
-		latest: summarize(latest),
+		latest: report(latest),
+		alpha: alpha && report(alpha),
 		lastComplete: lastComplete && summarize(lastComplete),
-		implemented: latest.apis.filter(({ present }) => present).length,
-		prs,
-		ignored,
-		pending: latest.pending.map(({ pr }) => ({ number: pr.number, title: pr.title })).sort((left, right) => left.number - right.number),
-		missing: latest.missing.map(({ api }) => api.id),
-		unsupported: latest.apis.filter(({ present, mark }) => !present && mark).map(({ api, mark }) => ({ id: api.id, note: mark!.note })),
 	};
 
 	io.writeJSON(compatPath, compat);
@@ -126,10 +141,9 @@ if (import.meta.main) {
 	const staged = versions().core;
 	if (!staged) io.exit('@zenfs/core has not been staged, run `node scripts/sources.ts` first');
 
-	const { latest, lastComplete, zenfs } = await writeCompat(staged);
+	const { latest, alpha, lastComplete, zenfs } = await writeCompat(staged);
 	const percent = ({ covered, total }: { covered: number; total: number }) => Math.floor((covered / total) * 100) + '%';
-	console.log(
-		`\nZenFS v${zenfs} on Node.js v${latest.version}: ${percent(latest.apis)} of APIs, ${percent(latest.prs)} of PRs`,
-		lastComplete ? `(fully supports v${lastComplete.version})` : ''
-	);
+	const line = (release: ReleaseCompat) => `ZenFS v${zenfs} on Node.js v${release.version}: ${percent(release.apis)} of APIs, ${percent(release.prs)} of PRs`;
+	console.log('\n' + line(latest), lastComplete ? `(fully supports v${lastComplete.version})` : '');
+	if (alpha) console.log(line(alpha));
 }
