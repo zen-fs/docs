@@ -25,10 +25,10 @@ jobs:
                 shell: bash
         steps:
             - name: Checkout
-              uses: actions/checkout@v5
+              uses: actions/checkout@v7
 
             - name: Set up Node.js
-              uses: actions/setup-node@v6
+              uses: actions/setup-node@v7
               with:
                   node-version: latest
                   cache: npm
@@ -54,11 +54,11 @@ jobs:
 
             - name: Upload artifact
               if: github.event_name != 'pull_request'
-              uses: actions/upload-pages-artifact@v3
+              uses: actions/upload-pages-artifact@v5
               with:
                   path: ./dist
 
             - name: Deploy
               id: deploy
               if: github.event_name != 'pull_request'
-              uses: actions/deploy-pages@v4
+              uses: actions/deploy-pages@v5
