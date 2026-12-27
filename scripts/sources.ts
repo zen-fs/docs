@@ -141,6 +141,22 @@ function clone(pkg: Package): Staged {
 	return { version: tag, ref: tag, repo: pkg.repo };
 }
 
+/** Make sure the installed `@zenfs/core`, which compatibility is checked with, is the staged version */
+function matchInstalled(staged: Staged, local: boolean): void {
+	const installed = JSON.parse(readFileSync(join(root, 'node_modules/@zenfs/core/package.json'), 'utf-8')).version;
+	const version = /^v?(\d+\.\d+\.\d+)/.exec(staged.version)?.[1];
+	if (!version || installed == version) return;
+
+	if (local) {
+		io.warn(`core: checking compatibility of the installed v${installed}, not the local v${version}. Use \`npm i --no-save ../core\` to check the local checkout.`);
+		return;
+	}
+
+	const source = join(sourcesDir, 'core');
+	io.trackCommand(`core: building v${version}`, 'npm', 'run', 'build', '--prefix', source);
+	io.trackCommand(`core: installing v${version}`, 'npm', 'install', '--no-save', '--no-audit', '--no-fund', '--install-links', source);
+}
+
 if (import.meta.main) {
 	io.setCommandTimeout(600_000);
 	io._setDebugOutput(!!process.env.DEBUG);
@@ -154,6 +170,7 @@ if (import.meta.main) {
 	}
 
 	io.writeJSON(versionsPath, staged);
+	matchInstalled(staged.core, local);
 
 	console.log();
 	io.table<[string, Staged]>(

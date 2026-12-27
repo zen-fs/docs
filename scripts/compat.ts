@@ -2,9 +2,9 @@ import type { Coverage, IgnoreReason, Status } from '@zenfs/devel/node_compat';
 import { Analysis, NodeRepository, readMarks, zenfs } from '@zenfs/devel/node_compat';
 import { savedRepo } from '@zenfs/devel/node_compat/config';
 import * as io from 'ioium/node';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { root, sourcesDir, versions, type Staged } from './sources.ts';
+import { sourcesDir, versions } from './sources.ts';
 
 export interface ReleaseCompat {
 	version: string;
@@ -67,20 +67,6 @@ function nodeRepository(): string {
 	return path;
 }
 
-/** Make sure the installed `@zenfs/core`, which is what gets checked, is the staged version */
-function matchInstalled(staged: Staged): void {
-	const installed = JSON.parse(readFileSync(join(root, 'node_modules/@zenfs/core/package.json'), 'utf-8')).version;
-	const version = /^v?(\d+\.\d+\.\d+)/.exec(staged.version)?.[1];
-	if (!version || installed == version) return;
-
-	if (staged.version.endsWith('(local)')) {
-		io.warn(`core: checking compatibility of the installed v${installed}, not the local v${version}. Use \`npm i --no-save ../core\` to check the local checkout.`);
-		return;
-	}
-
-	io.trackCommand(`core: installing v${version} to check compatibility`, 'npm', 'install', '--no-save', '--no-audit', '--no-fund', `@zenfs/core@${version}`);
-}
-
 function summarize(coverage: Coverage): ReleaseCompat {
 	return {
 		version: coverage.release.version,
@@ -109,9 +95,8 @@ function report(coverage: Coverage): ReleaseReport {
 	};
 }
 
-export async function writeCompat(staged: Staged): Promise<Compat> {
+export async function writeCompat(): Promise<Compat> {
 	const repo = nodeRepository();
-	matchInstalled(staged);
 
 	const marksPath = join(sourcesDir, 'core/node-compat.json');
 	if (!existsSync(marksPath)) io.exit(`No compatibility marks found at ${marksPath}`);
@@ -138,10 +123,9 @@ export async function writeCompat(staged: Staged): Promise<Compat> {
 if (import.meta.main) {
 	io._setDebugOutput(!!process.env.DEBUG);
 
-	const staged = versions().core;
-	if (!staged) io.exit('@zenfs/core has not been staged, run `node scripts/sources.ts` first');
+	if (!versions().core) io.exit('@zenfs/core has not been staged, run `node scripts/sources.ts` first');
 
-	const { latest, alpha, lastComplete, zenfs } = await writeCompat(staged);
+	const { latest, alpha, lastComplete, zenfs } = await writeCompat();
 	const percent = ({ covered, total }: { covered: number; total: number }) => Math.floor((covered / total) * 100) + '%';
 	const line = (release: ReleaseCompat) => `ZenFS v${zenfs} on Node.js v${release.version}: ${percent(release.apis)} of APIs, ${percent(release.prs)} of PRs`;
 	console.log('\n' + line(latest), lastComplete ? `(fully supports v${lastComplete.version})` : '');
