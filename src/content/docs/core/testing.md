@@ -148,7 +148,7 @@ suite('Appends', config('appends'), () => {
 
 ## Coverage
 
-Coverage is collected by default into `tests/.coverage`, and reported with `c8`:
+Coverage is collected by default into `tests/.coverage`, and reported as a table grouped by directory:
 
 ```sh
 npx zenfs-test -ac --report      # run and report
