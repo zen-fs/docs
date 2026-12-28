@@ -6,6 +6,7 @@ src/content/**/_*.md
 
 .*
 !.gitignore
+!.oxlintrc.json
 !.editorconfig
 !.prettierignore
 !.github
